@@ -1,48 +1,53 @@
 package com.enes.parkbul
 
 import android.app.Application
+import android.location.Geocoder
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.enes.parkbul.data.LatLon
 import com.enes.parkbul.data.LocationProvider
 import com.enes.parkbul.data.Park
 import com.enes.parkbul.data.ParkRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
 val RADIUS_OPTIONS_KM = listOf(1, 2, 5, 10)
 
+/** Kullanıcıya gösterilecek hata türleri. Her birinin kendi çözüm butonu var. */
+enum class LoadError { LOCATION_OFF, LOCATION_UNAVAILABLE, NETWORK }
+
 data class ParkUiState(
     val isLoading: Boolean = false,
-    val error: String? = null,
+    val error: LoadError? = null,
     val userLocation: LatLon? = null,
+    val placeName: String? = null,
     val parks: List<Park> = emptyList(),
     val radiusKm: Int = 2,
     val query: String = "",
-    val onlyNamed: Boolean = false,
+    val onlyNamed: Boolean = true,
     val selectedParkId: String? = null,
 ) {
-    private val tr = Locale("tr", "TR")
-
     val visibleParks: List<Park>
         get() {
+            val tr = Locale("tr", "TR")
             val q = query.trim().lowercase(tr)
             return parks.filter { p ->
-                (!onlyNamed || p.hasName) &&
-                    (q.isEmpty() || p.displayName.lowercase(tr).contains(q))
+                (!onlyNamed || p.hasName) && (q.isEmpty() || p.displayName.lowercase(tr).contains(q))
             }
         }
 
     val selectedPark: Park? get() = parks.firstOrNull { it.id == selectedParkId }
 }
 
-class ParkViewModel(app: Application) : AndroidViewModel(app) {
+class ParkViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val repository = ParkRepository()
     private val locationProvider = LocationProvider(app)
@@ -57,16 +62,16 @@ class ParkViewModel(app: Application) : AndroidViewModel(app) {
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             _state.update { it.copy(isLoading = true, error = null) }
-            val location = locationProvider.currentLocation()
-            if (location == null) {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        error = "Konum alınamadı. Telefonda konum servisinin (GPS) açık olduğundan emin ol.",
-                    )
-                }
+            if (!locationProvider.isLocationEnabled()) {
+                _state.update { it.copy(isLoading = false, error = LoadError.LOCATION_OFF) }
                 return@launch
             }
+            val location = locationProvider.currentLocation()
+            if (location == null) {
+                _state.update { it.copy(isLoading = false, error = LoadError.LOCATION_UNAVAILABLE) }
+                return@launch
+            }
+            launch { resolvePlaceName(location) }
             loadParks(location)
         }
     }
@@ -97,12 +102,25 @@ class ParkViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.update {
-                it.copy(
-                    isLoading = false,
-                    error = "Parklar yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.",
-                )
-            }
+            _state.update { it.copy(isLoading = false, error = LoadError.NETWORK) }
         }
+    }
+
+    /** "Karesi, Balıkesir" gibi okunur konum adı (Geocoder). Başarısız olursa sessizce geçer. */
+    @Suppress("DEPRECATION")
+    private suspend fun resolvePlaceName(location: LatLon) {
+        val name = withContext(Dispatchers.IO) {
+            runCatching {
+                if (!Geocoder.isPresent()) return@runCatching null
+                val a = Geocoder(app, Locale("tr", "TR"))
+                    .getFromLocation(location.lat, location.lon, 1)
+                    ?.firstOrNull() ?: return@runCatching null
+                listOfNotNull(a.subLocality ?: a.subAdminArea, a.adminArea)
+                    .distinct()
+                    .joinToString(", ")
+                    .ifBlank { null }
+            }.getOrNull()
+        }
+        _state.update { it.copy(placeName = name) }
     }
 }

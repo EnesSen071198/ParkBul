@@ -25,7 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 
 @Composable
-fun PermissionScreen(onRequest: () -> Unit) {
+fun PermissionScreen(permanentlyDenied: Boolean = false, onRequest: () -> Unit) {
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier.fillMaxSize().padding(32.dp),
@@ -53,14 +53,17 @@ fun PermissionScreen(onRequest: () -> Unit) {
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Sana en yakın parkları mesafeye göre sıralamak ve haritada göstermek için konum iznine ihtiyacımız var.",
+                if (permanentlyDenied)
+                    "Konum izni kapalı. Ayarlar → İzinler → Konum bölümünden \"Uygulamayı kullanırken\" seçeneğini açman gerekiyor."
+                else
+                    "Sana en yakın parkları mesafeye göre sıralamak ve haritada göstermek için konumuna ihtiyacımız var.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
             Spacer(Modifier.height(32.dp))
-            Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                Text("Konum iznini ver")
+            Button(onClick = onRequest, modifier = Modifier.fillMaxWidth().height(56.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp)) {
+                Text(if (permanentlyDenied) "Ayarları aç" else "Konum iznini ver")
             }
         }
     }

@@ -25,9 +25,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-
-      - name: APK'yı yeniden adlandır
-        run: cp app/build/outputs/apk/debug/app-debug.apk ParkBul-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ParkBul-debug.apk
 
       - name: Derleme çıktısı olarak yükle
         uses: actions/upload-artifact@v4
@@ -35,10 +33,31 @@ jobs:
           name: ParkBul-debug-apk
           path: ParkBul-debug.apk
 
+      - name: KVM'yi etkinleştir (emülatör için)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Emülatörde çalıştır ve ekran görüntüsü al
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: ./ci/screens.sh
+
       - name: Release olarak yayınla (telefondan indirmek için)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
           name: Park Bul derleme ${{ github.run_number }}
-          files: ParkBul-debug.apk
           prerelease: true
+          files: |
+            ParkBul-debug.apk
+            screenshots/*.png
+            screenshots/logcat.txt
