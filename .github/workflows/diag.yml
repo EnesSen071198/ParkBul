@@ -6,23 +6,23 @@ jobs:
     steps:
       - name: Veri kaynaklarını dene
         run: |
-          UA="ParkBul/1.0 (Android; +https://github.com/EnesSen071198/ParkBul)"
+          set +e; UA="ParkBul/1.0 (Android; +https://github.com/EnesSen071198/ParkBul)"
           LAT=39.6484; LON=27.8826
           Q="[out:json][timeout:25];(node[\"leisure\"=\"park\"](around:2000,$LAT,$LON);way[\"leisure\"=\"park\"](around:2000,$LAT,$LON);relation[\"leisure\"=\"park\"](around:2000,$LAT,$LON););out center tags;"
-          for i in 1 2 3; do
+          for i in 1 2; do
             for e in https://overpass-api.de/api/interpreter https://overpass.openstreetmap.ru/api/interpreter https://overpass.osm.jp/api/interpreter https://overpass.kumi.systems/api/interpreter; do
-              code=$(curl -s -o out.json -w '%{http_code} %{time_total}s' --max-time 40 -A "$UA" --data-urlencode "data=$Q" "$e")
+              code=$(curl -s -o out.json -w '%{http_code} %{time_total}s' --max-time 20 -A "$UA" --data-urlencode "data=$Q" "$e")
               echo "TRY$i $e | HTTP $code | elements=$(jq '.elements|length' out.json 2>/dev/null) | $(sed -e 's/<[^>]*>//g' out.json | tr -s '\n ' ' ' | head -c 200)"
             done
             sleep 10
           done
           echo "== Photon"
-          code=$(curl -s -o p.json -w '%{http_code} %{time_total}s' -A "$UA" "https://photon.komoot.io/api/?q=park&lat=$LAT&lon=$LON&limit=50&osm_tag=leisure:park&lang=default")
+          code=$(curl -s --max-time 20 -o p.json -w '%{http_code} %{time_total}s' -A "$UA" "https://photon.komoot.io/api/?q=park&lat=$LAT&lon=$LON&limit=50&osm_tag=leisure:park&lang=default")
           echo "PHOTON HTTP $code features=$(jq '.features|length' p.json 2>/dev/null) $(jq -c '[.features[:8][]|.properties.name]' p.json 2>/dev/null)"
           echo "PHOTON coords $(jq -c '[.features[:8][]|.geometry.coordinates]' p.json 2>/dev/null)"
           echo "== Nominatim"
           V="$(echo "$LON-0.03"|bc),$(echo "$LAT+0.03"|bc),$(echo "$LON+0.03"|bc),$(echo "$LAT-0.03"|bc)"
-          code=$(curl -s -o n.json -w '%{http_code} %{time_total}s' -A "$UA" "https://nominatim.openstreetmap.org/search?q=%5Bpark%5D&format=jsonv2&limit=50&bounded=1&viewbox=$V")
+          code=$(curl -s --max-time 20 -o n.json -w '%{http_code} %{time_total}s' -A "$UA" "https://nominatim.openstreetmap.org/search?q=%5Bpark%5D&format=jsonv2&limit=50&bounded=1&viewbox=$V")
           echo "NOMINATIM HTTP $code n=$(jq 'length' n.json 2>/dev/null) $(jq -c '[.[:8][]|.name]' n.json 2>/dev/null) $(head -c 200 n.json)"
-          code=$(curl -s -o n2.json -w '%{http_code}' -A "$UA" "https://nominatim.openstreetmap.org/search?amenity=park&format=jsonv2&limit=50&bounded=1&viewbox=$V")
+          code=$(curl -s --max-time 20 -o n2.json -w '%{http_code}' -A "$UA" "https://nominatim.openstreetmap.org/search?amenity=park&format=jsonv2&limit=50&bounded=1&viewbox=$V")
           echo "NOMINATIM2 HTTP $code n=$(jq 'length' n2.json 2>/dev/null) $(head -c 200 n2.json)"
