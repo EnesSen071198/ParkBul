@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -63,7 +66,7 @@ import com.enes.parkbul.ParkUiState
 import com.enes.parkbul.RADIUS_OPTIONS_KM
 import com.enes.parkbul.data.Park
 import com.enes.parkbul.data.formatDistance
-import com.enes.parkbul.data.formatWalk
+import com.enes.parkbul.data.formatTravel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,6 +78,7 @@ fun HomeScreen(
     onRadiusChange: (Int) -> Unit,
     onToggleOnlyNamed: () -> Unit,
     onShowOnMap: (Park) -> Unit,
+    onOpenAllInMaps: () -> Unit,
     onDirections: (Park) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,10 +93,12 @@ fun HomeScreen(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 24.dp),
+            contentPadding = PaddingValues(
+                bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(key = "header") { Header(state, parks.size, onRefresh, onQueryChange) }
+            item(key = "header") { Header(state, parks.size, onRefresh, onOpenAllInMaps, onQueryChange) }
             item(key = "filters") { Filters(state, onRadiusChange, onToggleOnlyNamed) }
 
             when {
@@ -138,7 +144,13 @@ fun HomeScreen(
 }
 
 @Composable
-private fun Header(state: ParkUiState, count: Int, onRefresh: () -> Unit, onQueryChange: (String) -> Unit) {
+private fun Header(
+    state: ParkUiState,
+    count: Int,
+    onRefresh: () -> Unit,
+    onOpenAllInMaps: () -> Unit,
+    onQueryChange: (String) -> Unit,
+) {
     // Sabit koyu yeşil tonlar: açık ve koyu temada beyaz yazı okunur kalır.
     val gradient = Brush.linearGradient(listOf(Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF43A047)))
     Box(
@@ -164,6 +176,9 @@ private fun Header(state: ParkUiState, count: Int, onRefresh: () -> Unit, onQuer
                     }
                 }
                 Spacer(Modifier.weight(1f))
+                IconButton(onClick = onOpenAllInMaps, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
+                    Icon(Icons.Filled.Map, contentDescription = "Tüm parkları Google Haritalar'da aç")
+                }
                 IconButton(onClick = onRefresh, colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Yenile")
                 }
@@ -215,13 +230,20 @@ private fun Header(state: ParkUiState, count: Int, onRefresh: () -> Unit, onQuer
 @Composable
 private fun Filters(state: ParkUiState, onRadiusChange: (Int) -> Unit, onToggleOnlyNamed: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "Arama mesafesi (km)",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             RADIUS_OPTIONS_KM.forEachIndexed { index, km ->
                 SegmentedButton(
                     selected = state.radiusKm == km,
                     onClick = { onRadiusChange(km) },
                     shape = SegmentedButtonDefaults.itemShape(index, RADIUS_OPTIONS_KM.size),
-                    label = { Text("$km km") },
+                    icon = {},
+                    label = { Text("$km", maxLines = 1) },
                 )
             }
         }
@@ -271,7 +293,7 @@ private fun FeaturedCard(park: Park, onShowOnMap: () -> Unit, onDirections: () -
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        formatDistance(park.distanceMeters) + " · " + formatWalk(park.walkingMinutes),
+                        formatDistance(park.distanceMeters) + " · " + formatTravel(park),
                         style = MaterialTheme.typography.bodyMedium,
                         color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )
@@ -295,7 +317,7 @@ private fun FeaturedCard(park: Park, onShowOnMap: () -> Unit, onDirections: () -
                 OutlinedButton(onClick = onShowOnMap, modifier = Modifier.weight(1f), shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Filled.Map, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Haritada")
+                    Text("Haritada aç")
                 }
             }
         }

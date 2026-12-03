@@ -15,29 +15,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.outlined.Explore
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material3.Icon
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -48,7 +33,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.enes.parkbul.data.Park
 import com.enes.parkbul.ui.screens.HomeScreen
-import com.enes.parkbul.ui.screens.MapScreen
 import com.enes.parkbul.ui.screens.PermissionScreen
 import com.enes.parkbul.ui.theme.ParkBulTheme
 import com.google.android.gms.common.api.ResolvableApiException
@@ -56,19 +40,12 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
-import org.osmdroid.config.Configuration
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // osmdroid harita karolarını indirirken kimlik (User-Agent) ister; yoksa sunucular engeller.
-        Configuration.getInstance().apply {
-            load(applicationContext, getSharedPreferences("osmdroid", MODE_PRIVATE))
-            userAgentValue = "ParkBul/1.0 ($packageName)"
-        }
         enableEdgeToEdge()
-        val initialTab = intent.getIntExtra("tab", 0)
-        setContent { ParkBulTheme { ParkBulApp(initialTab = initialTab) } }
+        setContent { ParkBulTheme { ParkBulApp() } }
     }
 }
 
@@ -87,12 +64,35 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-/** Seçilen parka yürüyüş yol tarifi açar (Google Haritalar uygulaması ya da tarayıcı). */
+/** Google Haritalar uygulamasını (yoksa tarayıcıyı) açar. */
+private fun openUri(context: Context, uri: String, fallback: String? = null) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri))) }
+        .onFailure { if (fallback != null) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) } }
+}
+
+/** Parka yol tarifi: 3 km'ye kadar yürüyüş, daha uzaksa araç rotası. */
 fun openDirections(context: Context, park: Park) {
-    val uri = Uri.parse(
-        "https://www.google.com/maps/dir/?api=1&destination=${park.lat},${park.lon}&travelmode=walking"
+    val mode = if (park.isWalkable) "walking" else "driving"
+    openUri(context, "https://www.google.com/maps/dir/?api=1&destination=${park.lat},${park.lon}&travelmode=$mode")
+}
+
+/** Parkı Google Haritalar'da isimli bir işaretçiyle gösterir. */
+fun openInMaps(context: Context, park: Park) {
+    val label = Uri.encode(park.displayName)
+    openUri(
+        context,
+        "geo:${park.lat},${park.lon}?q=${park.lat},${park.lon}($label)",
+        fallback = "https://www.google.com/maps/search/?api=1&query=${park.lat},${park.lon}",
     )
-    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+}
+
+/** Konumun çevresindeki tüm parkları Google Haritalar'da arar. */
+fun openAllInMaps(context: Context, lat: Double, lon: Double) {
+    openUri(
+        context,
+        "geo:$lat,$lon?q=${Uri.encode("park")}",
+        fallback = "https://www.google.com/maps/search/park/@$lat,$lon,13z",
+    )
 }
 
 private fun openAppSettings(context: Context) {
@@ -102,12 +102,11 @@ private fun openAppSettings(context: Context) {
 }
 
 @Composable
-fun ParkBulApp(initialTab: Int = 0, vm: ParkViewModel = viewModel()) {
+fun ParkBulApp(vm: ParkViewModel = viewModel()) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     var granted by remember { mutableStateOf(hasLocationPermission(context)) }
     var permanentlyDenied by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableIntStateOf(initialTab) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -174,46 +173,18 @@ fun ParkBulApp(initialTab: Int = 0, vm: ParkViewModel = viewModel()) {
         return
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    icon = { Icon(if (tab == 0) Icons.Filled.Explore else Icons.Outlined.Explore, null) },
-                    label = { Text("Keşfet") },
-                )
-                NavigationBarItem(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    icon = { Icon(if (tab == 1) Icons.Filled.Map else Icons.Outlined.Map, null) },
-                    label = { Text("Harita") },
-                )
-            }
+    HomeScreen(
+        state = state,
+        onRefresh = vm::refresh,
+        onEnableLocation = enableLocation,
+        onQueryChange = vm::setQuery,
+        onRadiusChange = vm::setRadius,
+        onToggleOnlyNamed = vm::toggleOnlyNamed,
+        onShowOnMap = { openInMaps(context, it) },
+        onOpenAllInMaps = {
+            val loc = state.userLocation
+            if (loc != null) openAllInMaps(context, loc.lat, loc.lon)
         },
-    ) { padding ->
-        val modifier = Modifier.padding(bottom = padding.calculateBottomPadding())
-        val onDirections: (Park) -> Unit = { openDirections(context, it) }
-        when (tab) {
-            0 -> HomeScreen(
-                state = state,
-                onRefresh = vm::refresh,
-                onEnableLocation = enableLocation,
-                onQueryChange = vm::setQuery,
-                onRadiusChange = vm::setRadius,
-                onToggleOnlyNamed = vm::toggleOnlyNamed,
-                onShowOnMap = { park -> vm.select(park.id); tab = 1 },
-                onDirections = onDirections,
-                modifier = modifier,
-            )
-            else -> MapScreen(
-                state = state,
-                onSelect = vm::select,
-                onRadiusChange = vm::setRadius,
-                onDirections = onDirections,
-                modifier = modifier,
-            )
-        }
-    }
+        onDirections = { openDirections(context, it) },
+    )
 }

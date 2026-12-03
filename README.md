@@ -5,10 +5,10 @@ Yakınındaki parkları **mesafeye göre sıralı liste** ve **harita** üzerind
 ## Özellikler
 - 📍 Konum izni ile anlık konum (FusedLocationProvider)
 - 🌳 OpenStreetMap verisinden yakındaki parklar (Overpass API, `leisure=park`), **API anahtarı gerekmez**
-- 📏 Kuş uçuşu mesafe + tahmini yürüme süresi (~80 m/dk)
-- 🔎 İsme göre arama, yarıçap seçimi (1 / 2 / 5 / 10 km), "Sadece isimliler" filtresi
-- 🗺️ Harita sekmesi (osmdroid): park işaretçileri, arama dairesi, "Konumuma dön" butonu
-- 🧭 "Yol tarifi" → Google Haritalar'da yürüyüş rotası
+- 📏 Kuş uçuşu mesafe + tahmini süre (yürüme ~80 m/dk, araç ~45 km/sa)
+- 🔎 İsme göre arama, yarıçap seçimi (1 / 5 / 10 / 25 / 50 km)
+- 🗺️ "Haritada aç" → park Google Haritalar'da işaretli açılır
+- 🧭 "Yol tarifi" → 3 km'ye kadar yürüyüş, daha uzağa araç rotası
 - 🎨 Material 3, açık/koyu tema, aşağı çekerek yenileme (pull-to-refresh)
 
 ## Teknoloji
@@ -16,8 +16,8 @@ Yakınındaki parkları **mesafeye göre sıralı liste** ve **harita** üzerind
 |---|---|
 | Dil / Arayüz | Kotlin 2.1, Jetpack Compose (Material 3) |
 | Konum | Google Play Services Location 21.3 |
-| Park verisi | OpenStreetMap Overpass API |
-| Harita | osmdroid 6.1.20 (OpenStreetMap karoları) |
+| Park verisi | OpenStreetMap: Overpass API + Nominatim (yedek) |
+| Harita / rota | Google Haritalar uygulamasına yönlendirme |
 | Mimari | ViewModel + StateFlow (tek ekran durumu) |
 
 ## Android Studio ile çalıştırma
@@ -45,7 +45,7 @@ app/src/main/java/com/enes/parkbul/
 │   └── LocationProvider.kt  # FusedLocationProvider
 └── ui/
     ├── theme/Theme.kt       # Yeşil Material 3 teması
-    └── screens/             # PermissionScreen, ParkListScreen, MapScreen
+    └── screens/             # PermissionScreen, HomeScreen, Components
 ```
 
 ## Bilinen sınırlar

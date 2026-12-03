@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -40,7 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.enes.parkbul.data.Park
 import com.enes.parkbul.data.formatDistance
-import com.enes.parkbul.data.formatWalk
+import com.enes.parkbul.data.formatTravel
 
 /** Yuvarlatılmış kare içinde park simgesi. */
 @Composable
@@ -72,13 +73,16 @@ fun DistancePill(meters: Double, modifier: Modifier = Modifier) {
     }
 }
 
-/** "~12 dk yürüme" satırı. */
+/** "~12 dk yürüme" ya da "~35 dk araçla" satırı. */
 @Composable
 fun WalkInfo(park: Park, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(Icons.AutoMirrored.Filled.DirectionsWalk, null, Modifier.size(16.dp), color)
+        Icon(
+            if (park.isWalkable) Icons.AutoMirrored.Filled.DirectionsWalk else Icons.Filled.DirectionsCar,
+            null, Modifier.size(16.dp), color,
+        )
         Spacer(Modifier.width(4.dp))
-        Text(formatWalk(park.walkingMinutes), style = MaterialTheme.typography.bodyMedium, color = color)
+        Text(formatTravel(park), style = MaterialTheme.typography.bodyMedium, color = color)
     }
 }
 

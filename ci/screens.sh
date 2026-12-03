@@ -23,11 +23,6 @@ adb shell input swipe 540 1800 540 700 400
 sleep 3
 shot 2-kesfet-liste
 
-adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity --ei tab 1
-sleep 40
-shot 3-harita
-
 adb shell cmd uimode night yes
 adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity

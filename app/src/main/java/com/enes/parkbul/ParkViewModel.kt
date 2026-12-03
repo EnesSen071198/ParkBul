@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import kotlin.coroutines.cancellation.CancellationException
 
-val RADIUS_OPTIONS_KM = listOf(1, 2, 5, 10)
+val RADIUS_OPTIONS_KM = listOf(1, 5, 10, 25, 50)
 
 /** Kullanıcıya gösterilecek hata türleri. Her birinin kendi çözüm butonu var. */
 enum class LoadError { LOCATION_OFF, LOCATION_UNAVAILABLE, NETWORK }
@@ -30,7 +30,7 @@ data class ParkUiState(
     val userLocation: LatLon? = null,
     val placeName: String? = null,
     val parks: List<Park> = emptyList(),
-    val radiusKm: Int = 2,
+    val radiusKm: Int = 5,
     val query: String = "",
     val onlyNamed: Boolean = true,
     val selectedParkId: String? = null,

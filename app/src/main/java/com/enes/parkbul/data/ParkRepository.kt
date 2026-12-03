@@ -23,6 +23,11 @@ import kotlin.math.cos
  */
 class ParkRepository {
 
+    private companion object {
+        /** Listede gösterilecek en fazla park (en yakından başlayarak). */
+        const val MAX_RESULTS = 300
+    }
+
     private val overpassEndpoints = listOf(
         "https://overpass.kumi.systems/api/interpreter",
         "https://overpass-api.de/api/interpreter",
@@ -36,10 +41,12 @@ class ParkRepository {
     suspend fun fetchNearbyParks(center: LatLon, radiusMeters: Int): List<Park> {
         val nominatim = ioScope.async { runCatching { fromNominatim(center, radiusMeters) } }
         val overpassJob = ioScope.async { fromOverpass(center, radiusMeters) }
-        val overpass = withTimeoutOrNull(12_000L) { overpassJob.await() }
+        // Büyük yarıçapta sorgu daha uzun sürer: bekleme süresini ona göre ayarla.
+        val wait = if (radiusMeters > 10_000) 16_000L else 12_000L
+        val overpass = withTimeoutOrNull(wait) { overpassJob.await() }?.take(MAX_RESULTS)
         if (!overpass.isNullOrEmpty()) return overpass
         val fallback = nominatim.await()
-        fallback.getOrNull()?.let { return it }
+        fallback.getOrNull()?.let { return it.take(MAX_RESULTS) }
         if (overpass != null) return overpass // Overpass gerçekten "0 park" dedi
         throw fallback.exceptionOrNull() ?: IOException("Park verisi alınamadı")
     }
@@ -47,18 +54,18 @@ class ParkRepository {
     // ---------------- Overpass ----------------
 
     private fun fromOverpass(c: LatLon, r: Int): List<Park>? {
+        // 5 km üstünde yüzlerce küçük isimsiz yeşil alan gelir: sadece isimli parkları iste.
+        val filter = if (r > 5_000) """["leisure"="park"]["name"]""" else """["leisure"="park"]"""
+        val serverTimeout = if (r > 10_000) 25 else 15
         val query = """
-            [out:json][timeout:15];
-            (
-              node["leisure"="park"](around:$r,${c.lat},${c.lon});
-              way["leisure"="park"](around:$r,${c.lat},${c.lon});
-              relation["leisure"="park"](around:$r,${c.lat},${c.lon});
-            );
+            [out:json][timeout:$serverTimeout];
+            nwr$filter(around:$r,${c.lat},${c.lon});
             out center tags;
         """.trimIndent()
+        val httpTimeout = if (r > 10_000) 24_000 else 10_000
         for (endpoint in overpassEndpoints) {
             val body = runCatching {
-                http(endpoint, post = "data=" + URLEncoder.encode(query, "UTF-8"), timeoutMs = 10_000)
+                http(endpoint, post = "data=" + URLEncoder.encode(query, "UTF-8"), timeoutMs = httpTimeout)
             }.getOrNull() ?: continue
             // Bazı sunucular hata durumunda HTTP 200 ile HTML döndürüyor: JSON değilse atla.
             if (!body.trimStart().startsWith("{")) continue
