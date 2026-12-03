@@ -9,6 +9,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,7 +97,9 @@ fun HomeScreen(
         onRefresh = onRefresh,
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
+        val listState = rememberLazyListState()
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
@@ -139,6 +147,17 @@ fun HomeScreen(
                     }
                 }
             }
+        }
+        // Liste yukarı kaydırılınca durum çubuğunun (saat, pil) altında yazı görünmesin.
+        val scrolledPastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+        if (scrolledPastHeader) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(MaterialTheme.colorScheme.background),
+            )
         }
     }
 }
