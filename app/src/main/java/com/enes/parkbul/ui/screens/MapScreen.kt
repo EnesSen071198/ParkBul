@@ -63,25 +63,16 @@ import com.enes.parkbul.data.LatLon
 import com.enes.parkbul.data.Park
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
+import org.osmdroid.views.overlay.TilesOverlay
 import kotlin.math.abs
 
 private fun LatLon.toGeo() = GeoPoint(lat, lon)
-
-/** CARTO harita karoları: OSM verisi, sade ve modern görünüm, API anahtarı gerekmez. */
-private fun cartoTiles(dark: Boolean): XYTileSource {
-    val style = if (dark) "dark_all" else "rastertiles/voyager"
-    return XYTileSource(
-        if (dark) "CartoDark" else "CartoVoyager", 0, 20, 256, ".png",
-        arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/$style/" }.toTypedArray(),
-        "© OpenStreetMap katkıcıları © CARTO",
-    )
-}
 
 /** Yarıçapa göre uygun yakınlaştırma seviyesi. */
 private fun zoomFor(radiusKm: Int): Double = when {
@@ -109,7 +100,9 @@ fun MapScreen(
 
     val mapView = remember {
         MapView(context).apply {
-            setTileSource(cartoTiles(dark))
+            // OpenStreetMap standart karoları (API anahtarı gerekmez). Koyu temada renkler ters çevrilir.
+            setTileSource(TileSourceFactory.MAPNIK)
+            if (dark) overlayManager.tilesOverlay.setColorFilter(TilesOverlay.INVERT_COLORS)
             setMultiTouchControls(true)
             zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             isTilesScaledToDpi = true
@@ -268,7 +261,7 @@ fun MapScreen(
                 }
             }
             Text(
-                "© OpenStreetMap © CARTO",
+                "© OpenStreetMap katkıcıları",
                 fontSize = 10.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 16.dp, top = 4.dp, bottom = 6.dp),

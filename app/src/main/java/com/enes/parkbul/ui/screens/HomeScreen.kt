@@ -139,8 +139,8 @@ fun HomeScreen(
 
 @Composable
 private fun Header(state: ParkUiState, count: Int, onRefresh: () -> Unit, onQueryChange: (String) -> Unit) {
-    val primary = MaterialTheme.colorScheme.primary
-    val gradient = Brush.linearGradient(listOf(Color(0xFF1B5E20), primary, Color(0xFF43A047)))
+    // Sabit koyu yeşil tonlar: açık ve koyu temada beyaz yazı okunur kalır.
+    val gradient = Brush.linearGradient(listOf(Color(0xFF1B5E20), Color(0xFF2E7D32), Color(0xFF43A047)))
     Box(
         Modifier
             .fillMaxWidth()
