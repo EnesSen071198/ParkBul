@@ -1,0 +1,14 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ağaç tacı -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,28c-9.4,0 -17,7.6 -17,17c0,8.2 5.8,15 13.5,16.6V76h7V61.6C65.2,60 71,53.2 71,45C71,35.6 63.4,28 54,28z" />
+    <!-- Zemin -->
+    <path
+        android:fillColor="#C8E6C9"
+        android:pathData="M34,76h40v4H34z" />
+</vector>
