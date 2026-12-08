@@ -107,7 +107,7 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             launch { resolvePlaceName(location) }
             launch { _state.update { it.copy(weather = weatherRepository.current(location) ?: it.weather) } }
-            load(location)
+            load(location, force = true)
         }
     }
 
@@ -147,7 +147,7 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(favorites = updated) }
     }
 
-    private suspend fun load(location: LatLon) {
+    private suspend fun load(location: LatLon, force: Boolean = false) {
         val category = _state.value.category
         _state.update { it.copy(userLocation = location, error = null) }
         if (!category.isSearchable) {
@@ -156,7 +156,10 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         _state.update { it.copy(isLoading = true) }
         try {
-            val places = repository.fetchNearby(category, location, _state.value.radiusKm * 1000)
+            val places = repository.fetchNearby(category, location, _state.value.radiusKm * 1000, force) { partial ->
+                // Yakın halkadaki sonuçlar gelir gelmez göster; arama arka planda genişlemeye devam eder.
+                _state.update { it.copy(places = partial) }
+            }
             _state.update { it.copy(isLoading = false, places = places) }
             places.firstOrNull { it.hasName }?.let { NearestWidget.saveAndUpdate(app, it) }
         } catch (e: CancellationException) {

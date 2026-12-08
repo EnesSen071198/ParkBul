@@ -30,6 +30,13 @@ shot 3-detay
 adb shell input keyevent KEYCODE_BACK
 sleep 1
 
+# Hızlı kategori geçişi testi: art arda çiplere dokun, en sonda Restoran seçili kalsın.
+start
+sleep 25
+for x in 372 636 920 372 636 920 636; do adb shell input tap $x 886; sleep 0.4; done
+sleep 30
+shot 4a-hizli-gecis-restoran
+
 start --es category CAFE
 sleep 40
 shot 4-kafe

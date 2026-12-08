@@ -1,9 +1,12 @@
 package com.enes.parkbul.data
 
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -34,31 +37,85 @@ class PlaceRepository {
         "https://overpass-api.de/api/interpreter",
     )
     private val userAgent = "Nearo/1.0 (Android; +https://github.com/EnesSen071198/ParkBul)"
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    suspend fun fetchNearby(category: Category, center: LatLon, radiusMeters: Int): List<Place> {
-        val nominatim = ioScope.async { runCatching { fromNominatim(category, center, radiusMeters) } }
+    /** Son sonuçlar: aynı kategori + yarıçap + yakın konum için ağa tekrar gitme (5 dk). */
+    private data class CacheKey(val category: Category, val radius: Int, val lat: Double, val lon: Double)
+    private class CacheEntry(val places: List<Place>, val time: Long)
+    private val cache = LinkedHashMap<CacheKey, CacheEntry>()
 
-        val rings = (RINGS_M.filter { it < radiusMeters } + radiusMeters)
+    private fun key(category: Category, c: LatLon, r: Int) =
+        // ~300 m'lik ızgaraya yuvarla: küçük GPS oynamaları önbelleği bozmasın.
+        CacheKey(category, r, Math.round(c.lat * 300) / 300.0, Math.round(c.lon * 300) / 300.0)
+
+    /**
+     * [onPartial] ile ara sonuçlar hemen ekrana basılır (önce en yakın halka).
+     * Çağıran iptal edilirse (kategori değişti) tüm ağ bağlantıları da kapatılır.
+     */
+    suspend fun fetchNearby(
+        category: Category,
+        center: LatLon,
+        radiusMeters: Int,
+        force: Boolean = false,
+        onPartial: (List<Place>) -> Unit = {},
+    ): List<Place> = coroutineScope {
+        val k = key(category, center, radiusMeters)
+        val cached = cache[k]?.takeIf { !force && System.currentTimeMillis() - it.time < 5 * 60_000 }
+        if (cached != null) {
+            return@coroutineScope cached.places.map { p -> p.withDistanceFrom(center) }.sortedBy { p -> p.distanceMeters }
+        }
+
+        var shown = false
+        val nominatim = async { runCatchingNonCancel { fromNominatim(category, center, radiusMeters) } }
+        // Nominatim Overpass'tan önce dönerse onu hemen göster.
+        val early = launch {
+            val list = nominatim.await().getOrNull()
+            if (!list.isNullOrEmpty() && !shown) {
+                shown = true
+                onPartial(list.take(MAX_RESULTS))
+            }
+        }
+
         var overpass: List<Place>? = null
+        val rings = RINGS_M.filter { it < radiusMeters } + radiusMeters
         for (r in rings) {
-            val wait = if (r > 10_000) 18_000L else 12_000L
-            val job = ioScope.async { fromOverpass(category, center, r) }
-            val res = withTimeoutOrNull(wait) { job.await() } ?: break
+            val wait = if (r > 10_000) 20_000L else 12_000L
+            val res = withTimeoutOrNull(wait) { fromOverpass(category, center, r) } ?: break
             overpass = res
+            if (res.isNotEmpty()) {
+                shown = true
+                onPartial(res.take(MAX_RESULTS))
+            }
             if (res.size >= ENOUGH) break
         }
-        if (!overpass.isNullOrEmpty()) return overpass.take(MAX_RESULTS)
 
-        val fallback = nominatim.await()
-        fallback.getOrNull()?.let { return it.take(MAX_RESULTS) }
-        if (overpass != null) return overpass
-        throw fallback.exceptionOrNull() ?: IOException("Veri alınamadı")
+        val op = overpass
+        val result: List<Place> = if (!op.isNullOrEmpty()) {
+            early.cancel()
+            nominatim.cancel()
+            op.take(MAX_RESULTS)
+        } else {
+            val fallback = nominatim.await()
+            fallback.getOrNull()?.take(MAX_RESULTS)
+                ?: op
+                ?: throw (fallback.exceptionOrNull() ?: IOException("Veri alınamadı"))
+        }
+        cache[k] = CacheEntry(result, System.currentTimeMillis())
+        if (cache.size > 30) cache.remove(cache.keys.first())
+        result
+    }
+
+    /** runCatching gibi, ama iptali (CancellationException) yutmaz. */
+    private inline fun <T> runCatchingNonCancel(block: () -> T): Result<T> = try {
+        Result.success(block())
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 
     // ---------------- Overpass ----------------
 
-    private fun fromOverpass(category: Category, c: LatLon, r: Int): List<Place>? {
+    private suspend fun fromOverpass(category: Category, c: LatLon, r: Int): List<Place>? {
         // Parklarda 5 km üstünde yüzlerce küçük isimsiz yeşil alan gelir: sadece isimlileri iste.
         val nameFilter = if (category == Category.PARK && r > 5_000) """["name"]""" else ""
         val around = "(around:$r,${c.lat},${c.lon})"
@@ -67,7 +124,7 @@ class PlaceRepository {
         val query = "[out:json][timeout:$serverTimeout];\n(\n$body\n);\nout center tags;"
         val httpTimeout = if (r > 10_000) 18_000 else 10_000
         for (endpoint in overpassEndpoints) {
-            val text = runCatching {
+            val text = runCatchingNonCancel {
                 http(endpoint, post = "data=" + URLEncoder.encode(query, "UTF-8"), timeoutMs = httpTimeout)
             }.getOrNull() ?: continue
             // Bazı sunucular hata durumunda HTTP 200 ile HTML döndürüyor: JSON değilse atla.
@@ -102,7 +159,7 @@ class PlaceRepository {
 
     // ---------------- Nominatim ----------------
 
-    private fun fromNominatim(category: Category, c: LatLon, r: Int): List<Place> {
+    private suspend fun fromNominatim(category: Category, c: LatLon, r: Int): List<Place> {
         val rr = r.coerceAtMost(15_000) // Nominatim en fazla 50 sonuç döndürür; çok geniş kutu anlamsız.
         val dLat = rr / 111_320.0
         val dLon = rr / (111_320.0 * cos(Math.toRadians(c.lat)).coerceAtLeast(0.01))
@@ -142,8 +199,10 @@ class PlaceRepository {
 
     // ---------------- Ortak ----------------
 
-    private fun http(url: String, post: String?, timeoutMs: Int): String {
+    /** İptal edilebilir HTTP isteği: coroutine iptal olunca bağlantı hemen kapatılır. */
+    private suspend fun http(url: String, post: String?, timeoutMs: Int): String = withContext(Dispatchers.IO) {
         val conn = URL(url).openConnection() as HttpURLConnection
+        val handle = coroutineContext.job.invokeOnCompletion { conn.disconnect() }
         try {
             conn.connectTimeout = timeoutMs
             conn.readTimeout = timeoutMs
@@ -157,8 +216,9 @@ class PlaceRepository {
             }
             val code = conn.responseCode
             if (code !in 200..299) throw IOException("HTTP $code")
-            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         } finally {
+            handle.dispose()
             conn.disconnect()
         }
     }

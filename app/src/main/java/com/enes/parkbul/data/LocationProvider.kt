@@ -47,22 +47,25 @@ class LocationProvider(private val context: Context) {
     @SuppressLint("MissingPermission")
     private suspend fun fusedCurrent(): Location? {
         val client = LocationServices.getFusedLocationProviderClient(context)
+        // Son 3 dakikada alınmış bir konum varsa GPS'i beklemeden onu kullan (bina içinde GPS dakikalar sürebilir).
+        val recent = runCatching { client.lastLocation.await() }.getOrNull()
+        if (recent != null && System.currentTimeMillis() - recent.time < 3 * 60_000L) return recent
         val cts = CancellationTokenSource()
         val request = CurrentLocationRequest.Builder()
-            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setPriority(Priority.PRIORITY_BALANCED_POWER_ACCURACY)
             .setMaxUpdateAgeMillis(2 * 60_000L)
-            .setDurationMillis(15_000L)
+            .setDurationMillis(10_000L)
             .build()
-        val fresh = withTimeoutOrNull(16_000L) {
+        val fresh = withTimeoutOrNull(11_000L) {
             runCatching { client.getCurrentLocation(request, cts.token).await() }.getOrNull()
         }
         if (fresh == null) cts.cancel()
-        return fresh ?: runCatching { client.lastLocation.await() }.getOrNull()
+        return fresh ?: recent
     }
 
     @SuppressLint("MissingPermission")
     private suspend fun platformCurrent(): Location? {
-        val providers = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        val providers = listOf(LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .filter { runCatching { locationManager.isProviderEnabled(it) }.getOrDefault(false) }
         for (provider in providers) {
             val loc = withTimeoutOrNull(12_000L) {
