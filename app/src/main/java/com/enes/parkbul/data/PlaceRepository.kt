@@ -104,6 +104,41 @@ class PlaceRepository {
         result
     }
 
+    /**
+     * Ana ekran: tek Overpass sorgusuyla tüm kategorilerde en yakın yeri bulur.
+     * Önce 1,5 km, bir kategori boş kalırsa 5 km. Sonuç: kategori → en yakın isimli yer (yoksa null).
+     */
+    suspend fun fetchNearest(center: LatLon): Map<Category, Place?> {
+        val cats = Category.searchable
+        val found = HashMap<Category, Place?>()
+        for (r in listOf(1_500, 5_000)) {
+            val missing = cats.filter { found[it] == null }
+            if (missing.isEmpty()) break
+            val around = "(around:$r,${center.lat},${center.lon})"
+            val body = missing.flatMap { c ->
+                val name = if (c == Category.PARK && r > 2_000) """["name"]""" else ""
+                c.osm.map { f -> "nwr$f$name$around;" }
+            }.joinToString("\n")
+            val query = "[out:json][timeout:20];\n(\n$body\n);\nout center tags;"
+            var text: String? = null
+            for (endpoint in overpassEndpoints) {
+                text = runCatchingNonCancel {
+                    http(endpoint, post = "data=" + URLEncoder.encode(query, "UTF-8"), timeoutMs = 15_000)
+                }.getOrNull()?.takeIf { it.trimStart().startsWith("{") }
+                if (text != null) break
+            }
+            if (text == null) {
+                if (found.isEmpty()) throw IOException("Sunucuya ulaşılamadı")
+                break
+            }
+            val all = parseOverpass(text, Category.PARK, center).filter { it.hasName }
+            for (c in missing) {
+                found[c] = all.firstOrNull { c.matches(it.tags) }?.copy(category = c)
+            }
+        }
+        return cats.associateWith { found[it] }
+    }
+
     /** runCatching gibi, ama iptali (CancellationException) yutmaz. */
     private inline fun <T> runCatchingNonCancel(block: () -> T): Result<T> = try {
         Result.success(block())

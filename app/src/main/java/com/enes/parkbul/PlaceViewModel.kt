@@ -33,6 +33,10 @@ enum class LoadError { LOCATION_OFF, LOCATION_UNAVAILABLE, NETWORK }
 enum class SortMode(val label: String) { DISTANCE("Mesafe"), NAME("İsim (A-Z)") }
 
 data class UiState(
+    val showDashboard: Boolean = true,
+    val nearest: Map<Category, Place?> = emptyMap(),
+    val nearestLoading: Boolean = false,
+    val nearestError: Boolean = false,
     val category: Category = Category.PARK,
     val isLoading: Boolean = false,
     val error: LoadError? = null,
@@ -70,7 +74,7 @@ data class UiState(
             }
         }
 
-    val detail: Place? get() = (places + favorites).firstOrNull { it.id == detailId }?.let { p ->
+    val detail: Place? get() = (places + favorites + nearest.values.filterNotNull()).firstOrNull { it.id == detailId }?.let { p ->
         userLocation?.let { p.withDistanceFrom(it) } ?: p
     }
 
@@ -90,6 +94,7 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var loadJob: Job? = null
+    private var nearestJob: Job? = null
 
     /** Konumu yeniden alır ve seçili kategorideki yerleri yükler. */
     fun refresh() {
@@ -107,8 +112,40 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
             }
             launch { resolvePlaceName(location) }
             launch { _state.update { it.copy(weather = weatherRepository.current(location) ?: it.weather) } }
-            load(location, force = true)
+            loadNearest(location)
+            if (!_state.value.showDashboard) load(location, force = true)
+            else _state.update { it.copy(isLoading = false, userLocation = location) }
         }
+    }
+
+    /** Ana ekrandaki "en yakın" kartlarını yükler (tek sorgu, kategori geçişinden bağımsız). */
+    private fun loadNearest(location: LatLon) {
+        nearestJob?.cancel()
+        nearestJob = viewModelScope.launch {
+            _state.update { it.copy(nearestLoading = true, nearestError = false, userLocation = location) }
+            try {
+                val map = repository.fetchNearest(location)
+                _state.update { it.copy(nearest = map, nearestLoading = false) }
+                map[Category.PARK]?.let { NearestWidget.saveAndUpdate(app, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(nearestLoading = false, nearestError = true) }
+            }
+        }
+    }
+
+    /** Ana ekrandan bir kategoriye geç. */
+    fun openCategory(c: Category) {
+        val same = c == _state.value.category && _state.value.places.isNotEmpty()
+        _state.update { it.copy(showDashboard = false) }
+        if (same) return
+        _state.update { it.copy(category = c, places = emptyList(), features = emptySet(), query = "", error = null) }
+        reloadWithCurrentLocation()
+    }
+
+    fun backToDashboard() {
+        _state.update { it.copy(showDashboard = true, detailId = null) }
     }
 
     fun setCategory(c: Category) {
@@ -161,7 +198,6 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
                 _state.update { it.copy(places = partial) }
             }
             _state.update { it.copy(isLoading = false, places = places) }
-            places.firstOrNull { it.hasName }?.let { NearestWidget.saveAndUpdate(app, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

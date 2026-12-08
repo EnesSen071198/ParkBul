@@ -29,7 +29,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Favorite
@@ -37,7 +41,6 @@ import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Navigation
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
@@ -46,16 +49,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -63,11 +64,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
@@ -81,13 +83,13 @@ import com.enes.parkbul.UiState
 import com.enes.parkbul.data.Category
 import com.enes.parkbul.data.Feature
 import com.enes.parkbul.data.Place
-import com.enes.parkbul.data.Weather
 import com.enes.parkbul.data.formatDistance
 import com.enes.parkbul.data.formatTravel
 import java.util.Locale
 
 /** Ekrandaki tüm kullanıcı eylemleri. */
 class HomeActions(
+    val onBack: () -> Unit,
     val onRefresh: () -> Unit,
     val onEnableLocation: () -> Unit,
     val onCategory: (Category) -> Unit,
@@ -105,7 +107,7 @@ class HomeActions(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(state: UiState, actions: HomeActions, modifier: Modifier = Modifier) {
+fun CategoryScreen(state: UiState, actions: HomeActions, modifier: Modifier = Modifier) {
     val category = state.category
     val places = state.visible
     val favoriteIds = state.favoriteIds
@@ -129,7 +131,6 @@ fun HomeScreen(state: UiState, actions: HomeActions, modifier: Modifier = Modifi
         ) {
             item(key = "header") { Header(state, places.size, actions) }
             item(key = "categories") { CategoryRow(category, actions.onCategory) }
-            state.weather?.let { w -> item(key = "weather") { WeatherCard(w, category) } }
             item(key = "filters") { Filters(state, actions) }
 
             when {
@@ -212,32 +213,41 @@ private val TR = Locale("tr", "TR")
 @Composable
 private fun Header(state: UiState, count: Int, actions: HomeActions) {
     val c = state.category
-    val gradient = Brush.linearGradient(listOf(c.dark, c.dark, c.light))
     val white = Color.White
     Box(
         Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 32.dp, bottomEnd = 32.dp))
-            .background(gradient)
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(Brush.linearGradient(listOf(c.dark, c.dark, c.light)))
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 20.dp),
+            .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 16.dp),
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = white.copy(alpha = 0.18f), contentColor = white, shape = CircleShape) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Place, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            state.placeName ?: if (state.userLocation != null) "Konumun" else "Konum alınıyor…",
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                Spacer(Modifier.weight(1f))
                 val iconColors = IconButtonDefaults.iconButtonColors(contentColor = white)
+                IconButton(onClick = actions.onBack, colors = iconColors) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Geri")
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (c == Category.FAVORITES) "Favorilerin" else "En yakın ${c.plural}",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = white,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        when {
+                            state.isLoading && state.places.isEmpty() && c.isSearchable -> "Aranıyor…"
+                            c == Category.FAVORITES -> "$count kayıtlı yer"
+                            state.isLoading -> "$count sonuç · aranıyor…"
+                            else -> "$count sonuç · ${state.radiusKm} km içinde"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = white.copy(alpha = 0.85f),
+                    )
+                }
                 if (c.isSearchable) {
                     IconButton(onClick = actions.onOpenAllInMaps, colors = iconColors) {
                         Icon(Icons.Filled.Map, contentDescription = "Google Haritalar'da göster")
@@ -247,38 +257,15 @@ private fun Header(state: UiState, count: Int, actions: HomeActions) {
                     Icon(Icons.Filled.Refresh, contentDescription = "Yenile")
                 }
             }
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Nearo",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = white.copy(alpha = 0.85f),
-            )
-            Text(
-                if (c == Category.FAVORITES) "Favori yerlerin" else "En yakın ${c.plural}",
-                style = MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.Bold,
-                color = white,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                when {
-                    state.isLoading && state.places.isEmpty() && c.isSearchable -> "Aranıyor…"
-                    c == Category.FAVORITES -> "$count kayıtlı yer"
-                    else -> "$count sonuç · ${state.radiusKm} km içinde"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = white.copy(alpha = 0.85f),
-            )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
             TextField(
                 value = state.query,
                 onValueChange = actions.onQueryChange,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(end = 8.dp)
-                    .shadow(6.dp, RoundedCornerShape(20.dp)),
-                placeholder = { Text("İsimle ara") },
+                    .padding(horizontal = 12.dp)
+                    .height(54.dp),
+                placeholder = { Text("${c.label} ara") },
                 leadingIcon = { Icon(Icons.Filled.Search, null) },
                 trailingIcon = {
                     if (state.query.isNotEmpty()) {
@@ -286,7 +273,7 @@ private fun Header(state: UiState, count: Int, actions: HomeActions) {
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(20.dp),
+                shape = CircleShape,
                 colors = TextFieldDefaults.colors(
                     focusedContainerColor = MaterialTheme.colorScheme.surface,
                     unfocusedContainerColor = MaterialTheme.colorScheme.surface,
@@ -322,84 +309,65 @@ private fun CategoryRow(selected: Category, onSelect: (Category) -> Unit) {
 }
 
 @Composable
-private fun WeatherCard(w: Weather, category: Category) {
-    Row(
-        Modifier
-            .padding(horizontal = 16.dp)
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(w.emoji, style = MaterialTheme.typography.headlineMedium)
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "${w.tempC}°C · ${w.description}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(w.tip(category), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Text(
-            "💨 ${w.windKmh} km/sa",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
 private fun Filters(state: UiState, actions: HomeActions) {
     val c = state.category
-    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         if (c.isSearchable) {
-            Text(
-                "Arama mesafesi (km)",
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                RADIUS_OPTIONS_KM.forEachIndexed { index, km ->
-                    SegmentedButton(
-                        selected = state.radiusKm == km,
-                        onClick = { actions.onRadiusChange(km) },
-                        shape = SegmentedButtonDefaults.itemShape(index, RADIUS_OPTIONS_KM.size),
-                        icon = {},
-                        label = { Text("$km", maxLines = 1) },
-                    )
+            var open by remember { mutableStateOf(false) }
+            Box {
+                FilterChip(
+                    selected = true,
+                    onClick = { open = true },
+                    label = { Text("${state.radiusKm} km") },
+                    leadingIcon = { Icon(Icons.Filled.Radar, null, Modifier.size(18.dp)) },
+                    trailingIcon = { Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp)) },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = c.dark,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White,
+                        selectedTrailingIconColor = Color.White,
+                    ),
+                )
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    RADIUS_OPTIONS_KM.forEach { km ->
+                        DropdownMenuItem(
+                            text = { Text("$km km içinde") },
+                            onClick = { open = false; actions.onRadiusChange(km) },
+                            leadingIcon = if (km == state.radiusKm) {
+                                { Icon(Icons.Filled.Check, null) }
+                            } else null,
+                        )
+                    }
                 }
             }
         }
-        Row(
-            Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            val next = if (state.sort == SortMode.DISTANCE) SortMode.NAME else SortMode.DISTANCE
+        val next = if (state.sort == SortMode.DISTANCE) SortMode.NAME else SortMode.DISTANCE
+        FilterChip(
+            selected = state.sort != SortMode.DISTANCE,
+            onClick = { actions.onSort(next) },
+            label = { Text(state.sort.label) },
+            leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp)) },
+        )
+        c.features.forEach { f ->
             FilterChip(
-                selected = state.sort != SortMode.DISTANCE,
-                onClick = { actions.onSort(next) },
-                label = { Text("Sırala: ${state.sort.label}") },
-                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null, Modifier.size(18.dp)) },
+                selected = f in state.features,
+                onClick = { actions.onToggleFeature(f) },
+                label = { Text(f.label) },
+                leadingIcon = if (f in state.features) {
+                    { Icon(Icons.Filled.Check, null, Modifier.size(18.dp)) }
+                } else null,
             )
-            c.features.forEach { f ->
-                FilterChip(
-                    selected = f in state.features,
-                    onClick = { actions.onToggleFeature(f) },
-                    label = { Text(f.label) },
-                )
-            }
-            if (c.isSearchable) {
-                FilterChip(
-                    selected = !state.onlyNamed,
-                    onClick = actions.onToggleOnlyNamed,
-                    label = { Text("İsimsizleri de göster") },
-                )
-            }
+        }
+        if (c.isSearchable) {
+            FilterChip(
+                selected = !state.onlyNamed,
+                onClick = actions.onToggleOnlyNamed,
+                label = { Text("İsimsizler") },
+            )
         }
     }
 }

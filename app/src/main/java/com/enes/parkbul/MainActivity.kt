@@ -37,8 +37,11 @@ import com.enes.parkbul.data.Category
 import com.enes.parkbul.data.Place
 import com.enes.parkbul.ui.screens.DetailActions
 import com.enes.parkbul.ui.screens.DetailSheet
+import com.enes.parkbul.ui.screens.CategoryScreen
+import com.enes.parkbul.ui.screens.DashboardActions
+import com.enes.parkbul.ui.screens.DashboardScreen
 import com.enes.parkbul.ui.screens.HomeActions
-import com.enes.parkbul.ui.screens.HomeScreen
+import androidx.activity.compose.BackHandler
 import com.enes.parkbul.ui.screens.PermissionScreen
 import com.enes.parkbul.ui.theme.NearoTheme
 import com.google.android.gms.common.api.ResolvableApiException
@@ -180,7 +183,7 @@ fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) { initialCategory?.let(vm::setCategory) }
+    LaunchedEffect(Unit) { initialCategory?.let(vm::openCategory) }
 
     LaunchedEffect(granted) {
         if (granted && state.userLocation == null) vm.refresh()
@@ -196,9 +199,21 @@ fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()
         return
     }
 
-    HomeScreen(
+    BackHandler(enabled = !state.showDashboard) { vm.backToDashboard() }
+
+    if (state.showDashboard) DashboardScreen(
+        state = state,
+        actions = DashboardActions(
+            onRefresh = vm::refresh,
+            onEnableLocation = enableLocation,
+            onOpenCategory = vm::openCategory,
+            onOpenPlace = { vm.openDetail(it.id) },
+            onDirections = { openDirections(context, it) },
+        ),
+    ) else CategoryScreen(
         state = state,
         actions = HomeActions(
+            onBack = vm::backToDashboard,
             onRefresh = vm::refresh,
             onEnableLocation = enableLocation,
             onCategory = vm::setCategory,

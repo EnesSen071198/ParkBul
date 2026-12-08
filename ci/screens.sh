@@ -15,43 +15,38 @@ adb logcat -c
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 start() { adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity "$@"; }
 
+adb shell settings put global hide_error_dialogs 1 || true
+adb shell am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS || true
 start
 sleep 8; adb emu geo fix 27.8826 39.6484
-sleep 30
-shot 1-park
-
+sleep 35
+shot 1-ana-ekran
 adb shell input swipe 540 1800 540 900 400
 sleep 3
-shot 2-park-liste
-# Listedeki bir yere dokun: detay sayfası
-adb shell input tap 400 1500
-sleep 3
-shot 3-detay
-adb shell input keyevent KEYCODE_BACK
-sleep 1
-
-# Hızlı kategori geçişi testi: art arda çiplere dokun, en sonda Restoran seçili kalsın.
-start
-sleep 25
-for x in 372 636 920 372 636 920 636; do adb shell input tap $x 886; sleep 0.4; done
-sleep 30
-shot 4a-hizli-gecis-restoran
+shot 2-ana-ekran-alt
 
 start --es category CAFE
 sleep 40
-shot 4-kafe
+shot 3-kafe
+adb shell input swipe 540 1800 540 900 400
+sleep 3
+adb shell input tap 400 1400
+sleep 3
+shot 4-detay
+adb shell input keyevent KEYCODE_BACK
+sleep 1
 
 start --es category PHARMACY
 sleep 40
 shot 5-eczane
 
 adb shell cmd uimode night yes
+start
+sleep 40
+shot 6-ana-ekran-koyu
 start --es category RESTAURANT
 sleep 40
-shot 6-restoran-koyu
-adb shell input swipe 540 1800 540 600 400
-sleep 3
-shot 7-koyu-liste
+shot 7-restoran-koyu
 adb shell cmd uimode night no
 
 adb logcat -d -v time > $OUT/logcat.txt
