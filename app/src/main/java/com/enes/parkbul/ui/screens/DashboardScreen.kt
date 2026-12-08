@@ -113,7 +113,7 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                     }
                 }
             }
-            if (state.nearestError && state.nearest.isEmpty() && error == null) {
+            if (state.nearestError && state.nearest.values.all { it == null } && error == null) {
                 item(span = { GridItemSpan(2) }) {
                     StateMessage(
                         Icons.Filled.CloudOff, "Yakındaki yerler yüklenemedi",
@@ -129,6 +129,7 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                     place = state.nearest[c],
                     loading = state.nearestLoading && c !in state.nearest,
                     loaded = c in state.nearest,
+                    failed = !state.nearestLoading && c !in state.nearest,
                     onClick = { actions.onOpenCategory(c) },
                     onDirections = actions.onDirections,
                 )
@@ -217,6 +218,7 @@ private fun NearestTile(
     place: Place?,
     loading: Boolean,
     loaded: Boolean,
+    failed: Boolean,
     onClick: () -> Unit,
     onDirections: (Place) -> Unit,
 ) {
@@ -280,13 +282,18 @@ private fun NearestTile(
                     ) { Icon(Icons.Filled.Navigation, "Yol tarifi", Modifier.size(18.dp)) }
                 }
             }
+            failed -> Text(
+                "Şu an yüklenemedi. Listeyi açmak için dokun.",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onSurfaceVariant,
+            )
             loading || !loaded -> {
                 SkeletonLine(0.9f)
                 Spacer(Modifier.height(6.dp))
                 SkeletonLine(0.5f)
             }
             else -> Text(
-                "5 km içinde bulunamadı. Daha geniş aramak için dokun.",
+                "3 km içinde bulunamadı. Daha geniş aramak için dokun.",
                 style = MaterialTheme.typography.bodySmall,
                 color = scheme.onSurfaceVariant,
             )

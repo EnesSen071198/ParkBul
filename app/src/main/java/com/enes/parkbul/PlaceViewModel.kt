@@ -123,15 +123,12 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
         nearestJob?.cancel()
         nearestJob = viewModelScope.launch {
             _state.update { it.copy(nearestLoading = true, nearestError = false, userLocation = location) }
-            try {
-                val map = repository.fetchNearest(location)
-                _state.update { it.copy(nearest = map, nearestLoading = false) }
-                map[Category.PARK]?.let { NearestWidget.saveAndUpdate(app, it) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _state.update { it.copy(nearestLoading = false, nearestError = true) }
+            _state.update { it.copy(nearest = emptyMap()) }
+            repository.fetchNearest(location) { c, place ->
+                _state.update { it.copy(nearest = it.nearest + (c to place)) }
+                if (c == Category.PARK && place != null) NearestWidget.saveAndUpdate(app, place)
             }
+            _state.update { it.copy(nearestLoading = false, nearestError = it.nearest.isEmpty()) }
         }
     }
 
