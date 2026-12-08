@@ -13,24 +13,38 @@ for i in 1 2 3; do adb emu geo fix 27.8826 39.6484; sleep 2; done
 adb logcat -c
 
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
+start() { adb shell am force-stop $PKG; adb shell am start -n $PKG/.MainActivity "$@"; }
 
-adb shell am start -n $PKG/.MainActivity
+start
 sleep 8; adb emu geo fix 27.8826 39.6484
 sleep 30
-shot 1-kesfet
+shot 1-park
 
-adb shell input swipe 540 1800 540 700 400
+adb shell input swipe 540 1800 540 900 400
 sleep 3
-shot 2-kesfet-liste
+shot 2-park-liste
+# Listedeki bir yere dokun: detay sayfası
+adb shell input tap 400 1500
+sleep 3
+shot 3-detay
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+
+start --es category CAFE
+sleep 40
+shot 4-kafe
+
+start --es category PHARMACY
+sleep 40
+shot 5-eczane
 
 adb shell cmd uimode night yes
-adb shell am force-stop $PKG
-adb shell am start -n $PKG/.MainActivity
-sleep 35
-shot 4-kesfet-koyu
+start --es category RESTAURANT
+sleep 40
+shot 6-restoran-koyu
 adb shell input swipe 540 1800 540 600 400
 sleep 3
-shot 5-koyu-liste
+shot 7-koyu-liste
 adb shell cmd uimode night no
 
 adb logcat -d -v time > $OUT/logcat.txt

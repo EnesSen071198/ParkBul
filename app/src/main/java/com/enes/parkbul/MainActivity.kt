@@ -33,10 +33,14 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.enes.parkbul.data.Park
+import com.enes.parkbul.data.Category
+import com.enes.parkbul.data.Place
+import com.enes.parkbul.ui.screens.DetailActions
+import com.enes.parkbul.ui.screens.DetailSheet
+import com.enes.parkbul.ui.screens.HomeActions
 import com.enes.parkbul.ui.screens.HomeScreen
 import com.enes.parkbul.ui.screens.PermissionScreen
-import com.enes.parkbul.ui.theme.ParkBulTheme
+import com.enes.parkbul.ui.theme.NearoTheme
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
@@ -47,11 +51,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val initialCategory = intent.getStringExtra("category")
+            ?.let { name -> Category.entries.firstOrNull { it.name == name } }
         setContent {
-            ParkBulTheme {
+            NearoTheme {
                 // Surface, içindeki tüm yazılara temanın yazı rengini (onBackground) verir.
                 // Yoksa renk belirtilmeyen yazılar varsayılan siyah kalır ve koyu temada okunmaz.
-                Surface(color = MaterialTheme.colorScheme.background) { ParkBulApp() }
+                Surface(color = MaterialTheme.colorScheme.background) { NearoApp(initialCategory) }
             }
         }
     }
@@ -78,29 +84,36 @@ private fun openUri(context: Context, uri: String, fallback: String? = null) {
         .onFailure { if (fallback != null) runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(fallback))) } }
 }
 
-/** Parka yol tarifi: 3 km'ye kadar yürüyüş, daha uzaksa araç rotası. */
-fun openDirections(context: Context, park: Park) {
-    val mode = if (park.isWalkable) "walking" else "driving"
-    openUri(context, "https://www.google.com/maps/dir/?api=1&destination=${park.lat},${park.lon}&travelmode=$mode")
+/** Yol tarifi: 3 km'ye kadar yürüyüş, daha uzaksa araç rotası. */
+fun openDirections(context: Context, place: Place) {
+    val mode = if (place.isWalkable) "walking" else "driving"
+    openUri(context, "https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lon}&travelmode=$mode")
 }
 
-/** Parkı Google Haritalar'da isimli bir işaretçiyle gösterir. */
-fun openInMaps(context: Context, park: Park) {
-    val label = Uri.encode(park.displayName)
+/** Yeri Google Haritalar'da isimli bir işaretçiyle gösterir. */
+fun openInMaps(context: Context, place: Place) {
+    val label = Uri.encode(place.displayName)
     openUri(
         context,
-        "geo:${park.lat},${park.lon}?q=${park.lat},${park.lon}($label)",
-        fallback = "https://www.google.com/maps/search/?api=1&query=${park.lat},${park.lon}",
+        "geo:${place.lat},${place.lon}?q=${place.lat},${place.lon}($label)",
+        fallback = "https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lon}",
     )
 }
 
-/** Konumun çevresindeki tüm parkları Google Haritalar'da arar. */
-fun openAllInMaps(context: Context, lat: Double, lon: Double) {
+/** Konumun çevresindeki tüm yerleri (seçili kategori) Google Haritalar'da arar. */
+fun openAllInMaps(context: Context, lat: Double, lon: Double, query: String) {
     openUri(
         context,
-        "geo:$lat,$lon?q=${Uri.encode("park")}",
-        fallback = "https://www.google.com/maps/search/park/@$lat,$lon,13z",
+        "geo:$lat,$lon?q=${Uri.encode(query)}",
+        fallback = "https://www.google.com/maps/search/${Uri.encode(query)}/@$lat,$lon,14z",
     )
+}
+
+private fun sharePlace(context: Context, place: Place) {
+    val text = "${place.displayName} (${place.category.label})\n" +
+        "https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lon}\n— Nearo ile paylaşıldı"
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    runCatching { context.startActivity(Intent.createChooser(send, "Paylaş")) }
 }
 
 private fun openAppSettings(context: Context) {
@@ -110,7 +123,7 @@ private fun openAppSettings(context: Context) {
 }
 
 @Composable
-fun ParkBulApp(vm: ParkViewModel = viewModel()) {
+fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     var granted by remember { mutableStateOf(hasLocationPermission(context)) }
@@ -167,6 +180,8 @@ fun ParkBulApp(vm: ParkViewModel = viewModel()) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    LaunchedEffect(Unit) { initialCategory?.let(vm::setCategory) }
+
     LaunchedEffect(granted) {
         if (granted && state.userLocation == null) vm.refresh()
     }
@@ -183,16 +198,38 @@ fun ParkBulApp(vm: ParkViewModel = viewModel()) {
 
     HomeScreen(
         state = state,
-        onRefresh = vm::refresh,
-        onEnableLocation = enableLocation,
-        onQueryChange = vm::setQuery,
-        onRadiusChange = vm::setRadius,
-        onToggleOnlyNamed = vm::toggleOnlyNamed,
-        onShowOnMap = { openInMaps(context, it) },
-        onOpenAllInMaps = {
-            val loc = state.userLocation
-            if (loc != null) openAllInMaps(context, loc.lat, loc.lon)
-        },
-        onDirections = { openDirections(context, it) },
+        actions = HomeActions(
+            onRefresh = vm::refresh,
+            onEnableLocation = enableLocation,
+            onCategory = vm::setCategory,
+            onQueryChange = vm::setQuery,
+            onRadiusChange = vm::setRadius,
+            onToggleOnlyNamed = vm::toggleOnlyNamed,
+            onToggleFeature = vm::toggleFeature,
+            onSort = vm::setSort,
+            onOpen = { vm.openDetail(it.id) },
+            onShowOnMap = { openInMaps(context, it) },
+            onOpenAllInMaps = {
+                state.userLocation?.let { openAllInMaps(context, it.lat, it.lon, state.category.label) }
+            },
+            onDirections = { openDirections(context, it) },
+            onToggleFavorite = vm::toggleFavorite,
+        ),
     )
+
+    state.detail?.let { place ->
+        DetailSheet(
+            place = place,
+            isFavorite = place.id in state.favoriteIds,
+            actions = DetailActions(
+                onDismiss = { vm.openDetail(null) },
+                onDirections = { openDirections(context, it) },
+                onShowOnMap = { openInMaps(context, it) },
+                onCall = { phone -> openUri(context, "tel:" + phone.filter { ch -> ch.isDigit() || ch == '+' }) },
+                onWeb = { url -> openUri(context, if (url.startsWith("http")) url else "https://$url") },
+                onShare = { sharePlace(context, it) },
+                onToggleFavorite = vm::toggleFavorite,
+            ),
+        )
+    }
 }

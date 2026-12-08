@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.Park
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,19 +38,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.enes.parkbul.data.Park
+import com.enes.parkbul.data.Category
+import com.enes.parkbul.data.Place
 import com.enes.parkbul.data.formatDistance
 import com.enes.parkbul.data.formatTravel
 
-/** Yuvarlatılmış kare içinde park simgesi. */
+/** Yuvarlatılmış kare içinde kategori simgesi. */
 @Composable
-fun ParkAvatar(size: Dp = 52.dp, container: Color = MaterialTheme.colorScheme.primaryContainer,
-               content: Color = MaterialTheme.colorScheme.onPrimaryContainer) {
+fun CategoryAvatar(category: Category, size: Dp = 52.dp, container: Color = MaterialTheme.colorScheme.primaryContainer,
+                   content: Color = MaterialTheme.colorScheme.onPrimaryContainer) {
     Box(
         modifier = Modifier.size(size).clip(RoundedCornerShape(size / 3)).background(container),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(Icons.Filled.Park, null, tint = content, modifier = Modifier.size(size * 0.55f))
+        Icon(category.icon, null, tint = content, modifier = Modifier.size(size * 0.55f))
     }
 }
 
@@ -75,7 +75,7 @@ fun DistancePill(meters: Double, modifier: Modifier = Modifier) {
 
 /** "~12 dk yürüme" ya da "~35 dk araçla" satırı. */
 @Composable
-fun WalkInfo(park: Park, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+fun WalkInfo(park: Place, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
             if (park.isWalkable) Icons.AutoMirrored.Filled.DirectionsWalk else Icons.Filled.DirectionsCar,

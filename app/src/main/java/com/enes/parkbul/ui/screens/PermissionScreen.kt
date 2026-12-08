@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.NearMe
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +39,7 @@ fun PermissionScreen(permanentlyDenied: Boolean = false, onRequest: () -> Unit) 
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    Icons.Filled.Park,
+                    Icons.Filled.NearMe,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onPrimaryContainer,
                     modifier = Modifier.size(64.dp),
@@ -47,7 +47,7 @@ fun PermissionScreen(permanentlyDenied: Boolean = false, onRequest: () -> Unit) 
             }
             Spacer(Modifier.height(32.dp))
             Text(
-                "Yakınındaki parkları keşfet",
+                "Nearo'ya hoş geldin",
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
             )
@@ -56,7 +56,7 @@ fun PermissionScreen(permanentlyDenied: Boolean = false, onRequest: () -> Unit) 
                 if (permanentlyDenied)
                     "Konum izni kapalı. Ayarlar → İzinler → Konum bölümünden \"Uygulamayı kullanırken\" seçeneğini açman gerekiyor."
                 else
-                    "Sana en yakın parkları mesafeye göre sıralamak ve haritada göstermek için konumuna ihtiyacımız var.",
+                    "En yakın park, kafe, restoran, eczane ve daha fazlasını bulmak için konumuna ihtiyacımız var.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

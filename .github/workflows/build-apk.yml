@@ -25,13 +25,13 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
-          cp app/build/outputs/apk/debug/app-debug.apk ParkBul-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Nearo-debug.apk
 
       - name: Derleme çıktısı olarak yükle
         uses: actions/upload-artifact@v4
         with:
-          name: ParkBul-debug-apk
-          path: ParkBul-debug.apk
+          name: Nearo-debug.apk
+          path: Nearo-debug.apk
 
       - name: KVM'yi etkinleştir (emülatör için)
         run: |
@@ -55,9 +55,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Park Bul derleme ${{ github.run_number }}
+          name: Nearo derleme ${{ github.run_number }}
           prerelease: true
           files: |
-            ParkBul-debug.apk
+            Nearo-debug.apk
             screenshots/*.png
             screenshots/logcat.txt
