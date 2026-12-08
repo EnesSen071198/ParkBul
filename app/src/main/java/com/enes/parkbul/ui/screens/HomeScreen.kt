@@ -60,6 +60,7 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -149,7 +150,15 @@ fun HomeScreen(
             }
         }
         // Liste yukarı kaydırılınca durum çubuğunun (saat, pil) altında yazı görünmesin.
-        val scrolledPastHeader by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+        val statusBarPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+        val scrolledPastHeader by remember {
+            derivedStateOf {
+                // Yeşil başlık durum çubuğunun altından tamamen çıktıysa arka plan şeridini göster.
+                val first = listState.layoutInfo.visibleItemsInfo.firstOrNull()
+                listState.firstVisibleItemIndex > 0 ||
+                    (first != null && first.size - listState.firstVisibleItemScrollOffset < statusBarPx)
+            }
+        }
         if (scrolledPastHeader) {
             Box(
                 Modifier

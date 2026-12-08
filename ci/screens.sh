@@ -28,6 +28,9 @@ adb shell am force-stop $PKG
 adb shell am start -n $PKG/.MainActivity
 sleep 35
 shot 4-kesfet-koyu
+adb shell input swipe 540 1800 540 600 400
+sleep 3
+shot 5-koyu-liste
 adb shell cmd uimode night no
 
 adb logcat -d -v time > $OUT/logcat.txt

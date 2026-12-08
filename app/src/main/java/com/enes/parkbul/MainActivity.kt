@@ -15,6 +15,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,7 +47,13 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { ParkBulTheme { ParkBulApp() } }
+        setContent {
+            ParkBulTheme {
+                // Surface, içindeki tüm yazılara temanın yazı rengini (onBackground) verir.
+                // Yoksa renk belirtilmeyen yazılar varsayılan siyah kalır ve koyu temada okunmaz.
+                Surface(color = MaterialTheme.colorScheme.background) { ParkBulApp() }
+            }
+        }
     }
 }
 
