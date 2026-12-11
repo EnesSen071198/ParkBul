@@ -123,6 +123,9 @@ fun MapScreen(state: UiState, actions: MapActions, modifier: Modifier = Modifier
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var movedAway by remember { mutableStateOf(false) }
+    val startCenter = state.mapCenter ?: state.userLocation ?: FALLBACK
+    // Kamera gerçek bir konuma (kullanıcı ya da arama merkezi) yerleştirildi mi?
+    var cameraSet by remember { mutableStateOf(startCenter != FALLBACK) }
 
     // MapView yaşam döngüsünü ekranın yaşam döngüsüne bağla.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -148,7 +151,6 @@ fun MapScreen(state: UiState, actions: MapActions, modifier: Modifier = Modifier
         }
     }
 
-    val startCenter = state.mapCenter ?: state.userLocation ?: FALLBACK
     LaunchedEffect(mapView) {
         mapView.getMapAsync { m ->
             m.uiSettings.isCompassEnabled = true
@@ -156,7 +158,7 @@ fun MapScreen(state: UiState, actions: MapActions, modifier: Modifier = Modifier
             m.uiSettings.isTiltGesturesEnabled = false
             m.cameraPosition = CameraPosition.Builder()
                 .target(LatLng(startCenter.lat, startCenter.lon))
-                .zoom(if (startCenter == FALLBACK) 5.0 else 14.0)
+                .zoom(if (startCenter == FALLBACK) 5.0 else 13.5)
                 .build()
             m.setStyle(Style.Builder().fromUri(STYLE_URL)) { s ->
                 addLayers(s)
@@ -179,10 +181,12 @@ fun MapScreen(state: UiState, actions: MapActions, modifier: Modifier = Modifier
 
     // İlk konum geldiğinde kamerayı oraya götür (harita konumdan önce açıldıysa).
     val me = state.userLocation
-    LaunchedEffect(map, me) {
+    val target = state.mapCenter ?: me
+    LaunchedEffect(map, target) {
         val m = map ?: return@LaunchedEffect
-        if (me != null && state.mapCenter == null && !movedAway) {
-            m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(me.lat, me.lon), 14.0))
+        if (target != null && !cameraSet) {
+            m.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(target.lat, target.lon), 13.5))
+            cameraSet = true
         }
     }
 

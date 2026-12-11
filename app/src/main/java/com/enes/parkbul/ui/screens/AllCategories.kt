@@ -103,7 +103,7 @@ fun LazyGridScope.categoryGroups(query: String, onPick: (Category) -> Unit) {
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = 4.dp, top = 4.dp),
             )
         }
         items(list, key = { "cat-${it.name}" }) { c -> CategoryBubble(c, onClick = { onPick(c) }) }

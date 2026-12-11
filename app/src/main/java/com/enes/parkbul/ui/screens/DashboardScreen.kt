@@ -45,6 +45,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,11 +85,13 @@ private val TR = Locale("tr", "TR")
 @Composable
 fun DashboardScreen(state: UiState, actions: DashboardActions) {
     PullToRefreshBox(
-        isRefreshing = state.nearestLoading && state.nearest.isNotEmpty(),
+        isRefreshing = false,
         onRefresh = actions.onRefresh,
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
+        val gridState = rememberLazyGridState()
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(4),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
@@ -153,6 +161,17 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                     modifier = Modifier.padding(top = 4.dp, start = 4.dp),
                 )
             }
+        }
+        // Başlık kaydırılıp gidince durum çubuğunun altına zemin rengi koy (yazılar saate binmesin).
+        val scrolled by remember { derivedStateOf { gridState.firstVisibleItemIndex > 0 } }
+        if (scrolled) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsTopHeight(WindowInsets.statusBars)
+                    .background(MaterialTheme.colorScheme.background),
+            )
         }
     }
 }
