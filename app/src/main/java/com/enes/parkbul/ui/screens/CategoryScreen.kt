@@ -250,7 +250,7 @@ private fun Header(state: UiState, count: Int, actions: HomeActions) {
                 }
                 if (c.isSearchable) {
                     IconButton(onClick = actions.onOpenAllInMaps, colors = iconColors) {
-                        Icon(Icons.Filled.Map, contentDescription = "Google Haritalar'da göster")
+                        Icon(Icons.Filled.Map, contentDescription = "Haritada göster")
                     }
                 }
                 IconButton(onClick = actions.onRefresh, colors = iconColors) {
@@ -287,11 +287,15 @@ private fun Header(state: UiState, count: Int, actions: HomeActions) {
 
 @Composable
 private fun CategoryRow(selected: Category, onSelect: (Category) -> Unit) {
+    val order = remember(selected) {
+        val all = Category.chipOrder + Category.FAVORITES
+        listOf(selected) + all.filter { it != selected }
+    }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        items(Category.entries.toList(), key = { it.name }) { c ->
+        items(order, key = { it.name }) { c ->
             FilterChip(
                 selected = c == selected,
                 onClick = { onSelect(c) },

@@ -114,7 +114,7 @@ class PlaceRepository {
      */
     suspend fun fetchNearest(center: LatLon, onEach: (Category, Place?) -> Unit) = coroutineScope {
         val gate = Semaphore(2)
-        Category.searchable.map { c ->
+        Category.featuredList.map { c ->
             launch {
                 gate.withPermit {
                     val list = runCatchingNonCancel { fetchNearby(c, center, 3_000, stopAtFirstNamed = true) }

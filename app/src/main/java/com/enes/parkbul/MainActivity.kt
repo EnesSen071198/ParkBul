@@ -43,6 +43,21 @@ import com.enes.parkbul.ui.screens.DashboardScreen
 import com.enes.parkbul.ui.screens.HomeActions
 import androidx.activity.compose.BackHandler
 import com.enes.parkbul.ui.screens.PermissionScreen
+import com.enes.parkbul.ui.screens.MapActions
+import com.enes.parkbul.ui.screens.MapScreen
+import com.enes.parkbul.ui.screens.CategoryPickerSheet
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
 import com.enes.parkbul.ui.theme.NearoTheme
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.location.LocationRequest
@@ -54,13 +69,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        org.maplibre.android.MapLibre.getInstance(this)
         val initialCategory = intent.getStringExtra("category")
+            ?.let { name -> Category.entries.firstOrNull { it.name == name } }
+        // Test/kısayol: --es map CAFE ile harita o kategoriyle açılır.
+        val initialMap = intent.getStringExtra("map")
             ?.let { name -> Category.entries.firstOrNull { it.name == name } }
         setContent {
             NearoTheme {
                 // Surface, içindeki tüm yazılara temanın yazı rengini (onBackground) verir.
                 // Yoksa renk belirtilmeyen yazılar varsayılan siyah kalır ve koyu temada okunmaz.
-                Surface(color = MaterialTheme.colorScheme.background) { NearoApp(initialCategory) }
+                Surface(color = MaterialTheme.colorScheme.background) { NearoApp(initialCategory, initialMap) }
             }
         }
     }
@@ -126,7 +145,7 @@ private fun openAppSettings(context: Context) {
 }
 
 @Composable
-fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()) {
+fun NearoApp(initialCategory: Category? = null, initialMap: Category? = null, vm: PlaceViewModel = viewModel()) {
     val context = LocalContext.current
     val state by vm.state.collectAsStateWithLifecycle()
     var granted by remember { mutableStateOf(hasLocationPermission(context)) }
@@ -183,7 +202,10 @@ fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(Unit) { initialCategory?.let(vm::openCategory) }
+    LaunchedEffect(Unit) {
+        initialCategory?.let(vm::openCategory)
+        initialMap?.let { vm.openMap(it) }
+    }
 
     LaunchedEffect(granted) {
         if (granted && state.userLocation == null) vm.refresh()
@@ -199,38 +221,82 @@ fun NearoApp(initialCategory: Category? = null, vm: PlaceViewModel = viewModel()
         return
     }
 
-    BackHandler(enabled = !state.showDashboard) { vm.backToDashboard() }
+    BackHandler(enabled = state.screen != Screen.HOME) { vm.backToDashboard() }
 
-    if (state.showDashboard) DashboardScreen(
-        state = state,
-        actions = DashboardActions(
-            onRefresh = vm::refresh,
-            onEnableLocation = enableLocation,
-            onOpenCategory = vm::openCategory,
-            onOpenPlace = { vm.openDetail(it.id) },
-            onDirections = { openDirections(context, it) },
-        ),
-    ) else CategoryScreen(
-        state = state,
-        actions = HomeActions(
-            onBack = vm::backToDashboard,
-            onRefresh = vm::refresh,
-            onEnableLocation = enableLocation,
-            onCategory = vm::setCategory,
-            onQueryChange = vm::setQuery,
-            onRadiusChange = vm::setRadius,
-            onToggleOnlyNamed = vm::toggleOnlyNamed,
-            onToggleFeature = vm::toggleFeature,
-            onSort = vm::setSort,
-            onOpen = { vm.openDetail(it.id) },
-            onShowOnMap = { openInMaps(context, it) },
-            onOpenAllInMaps = {
-                state.userLocation?.let { openAllInMaps(context, it.lat, it.lon, state.category.label) }
-            },
-            onDirections = { openDirections(context, it) },
-            onToggleFavorite = vm::toggleFavorite,
-        ),
+    val homeActions = DashboardActions(
+        onRefresh = vm::refresh,
+        onEnableLocation = enableLocation,
+        onOpenCategory = vm::openCategory,
+        onOpenPlace = { vm.openDetail(it.id) },
+        onDirections = { openDirections(context, it) },
+        onOpenMap = { vm.openMap() },
+        onSearch = { vm.showCategoryPicker(true) },
     )
+
+    if (state.screen == Screen.CATEGORY) {
+        CategoryScreen(
+            state = state,
+            actions = HomeActions(
+                onBack = vm::backToDashboard,
+                onRefresh = vm::refresh,
+                onEnableLocation = enableLocation,
+                onCategory = vm::setCategory,
+                onQueryChange = vm::setQuery,
+                onRadiusChange = vm::setRadius,
+                onToggleOnlyNamed = vm::toggleOnlyNamed,
+                onToggleFeature = vm::toggleFeature,
+                onSort = vm::setSort,
+                onOpen = { vm.openDetail(it.id) },
+                onShowOnMap = { openInMaps(context, it) },
+                onOpenAllInMaps = { vm.openMap(state.category) },
+                onDirections = { openDirections(context, it) },
+                onToggleFavorite = vm::toggleFavorite,
+            ),
+        )
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f)) {
+                if (state.screen == Screen.MAP) MapScreen(
+                    state = state,
+                    actions = MapActions(
+                        onCategory = vm::setMapCategory,
+                        onSelect = vm::selectMapPlace,
+                        onSearchArea = vm::searchMap,
+                        onOpen = { vm.openDetail(it.id) },
+                        onDirections = { openDirections(context, it) },
+                        onAllCategories = { vm.showCategoryPicker(true) },
+                    ),
+                ) else DashboardScreen(state = state, actions = homeActions)
+            }
+            NavigationBar {
+                NavigationBarItem(
+                    selected = state.screen == Screen.HOME,
+                    onClick = { vm.showTab(Screen.HOME) },
+                    icon = { Icon(Icons.Filled.Explore, null) },
+                    label = { Text("Keşfet") },
+                )
+                NavigationBarItem(
+                    selected = state.screen == Screen.MAP,
+                    onClick = { vm.showTab(Screen.MAP) },
+                    icon = { Icon(Icons.Filled.Map, null) },
+                    label = { Text("Harita") },
+                )
+                NavigationBarItem(
+                    selected = false,
+                    onClick = { vm.openCategory(Category.FAVORITES) },
+                    icon = { Icon(Icons.Filled.FavoriteBorder, null) },
+                    label = { Text("Favoriler") },
+                )
+            }
+        }
+    }
+
+    if (state.showCategoryPicker) {
+        CategoryPickerSheet(
+            onPick = { c -> if (state.screen == Screen.MAP) vm.openMap(c) else vm.openCategory(c) },
+            onDismiss = { vm.showCategoryPicker(false) },
+        )
+    }
 
     state.detail?.let { place ->
         DetailSheet(

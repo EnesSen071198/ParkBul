@@ -27,13 +27,29 @@ import kotlin.coroutines.cancellation.CancellationException
 
 val RADIUS_OPTIONS_KM = listOf(1, 5, 10, 25, 50)
 
+/** Harita açılınca ilk arama yarıçapı (ana ekran kartlarıyla aynı: önbellekten gelir). */
+const val MAP_RADIUS_M = 3_000
+
 /** Kullanıcıya gösterilecek hata türleri. Her birinin kendi çözüm butonu var. */
 enum class LoadError { LOCATION_OFF, LOCATION_UNAVAILABLE, NETWORK }
+
+/** Ekranlar: alt menüdeki iki sekme (Keşfet, Harita) ve kategori listesi. */
+enum class Screen { HOME, MAP, CATEGORY }
 
 enum class SortMode(val label: String) { DISTANCE("Mesafe"), NAME("İsim (A-Z)") }
 
 data class UiState(
-    val showDashboard: Boolean = true,
+    val screen: Screen = Screen.HOME,
+    /** Kategori listesinden geri dönülecek sekme. */
+    val returnTo: Screen = Screen.HOME,
+    val mapCategory: Category = Category.RESTAURANT,
+    val mapPlaces: List<Place> = emptyList(),
+    val mapLoading: Boolean = false,
+    val mapError: Boolean = false,
+    val mapSelectedId: String? = null,
+    /** Haritada son aranan bölgenin merkezi; kamera ilk açılışta buraya gider. */
+    val mapCenter: LatLon? = null,
+    val showCategoryPicker: Boolean = false,
     val nearest: Map<Category, Place?> = emptyMap(),
     val nearestLoading: Boolean = false,
     val nearestError: Boolean = false,
@@ -64,7 +80,7 @@ data class UiState(
         get() {
             val q = query.trim().lowercase(TR)
             val filtered = source.filter { p ->
-                (category == Category.FAVORITES || !onlyNamed || p.hasName) &&
+                (category == Category.FAVORITES || category.nameOptional || !onlyNamed || p.hasName) &&
                     (q.isEmpty() || p.displayName.lowercase(TR).contains(q)) &&
                     features.all { it.matches(p) }
             }
@@ -74,7 +90,13 @@ data class UiState(
             }
         }
 
-    val detail: Place? get() = (places + favorites + nearest.values.filterNotNull()).firstOrNull { it.id == detailId }?.let { p ->
+    /** Haritada gösterilecekler: isimsiz olması normal olanlar (otopark vb.) dışında sadece isimliler. */
+    val mapVisible: List<Place>
+        get() = mapPlaces.filter { mapCategory.nameOptional || it.hasName }
+
+    val mapSelected: Place? get() = mapPlaces.firstOrNull { it.id == mapSelectedId }
+
+    val detail: Place? get() = (places + favorites + nearest.values.filterNotNull() + mapPlaces).firstOrNull { it.id == detailId }?.let { p ->
         userLocation?.let { p.withDistanceFrom(it) } ?: p
     }
 
@@ -95,6 +117,7 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private var loadJob: Job? = null
     private var nearestJob: Job? = null
+    private var mapJob: Job? = null
 
     /** Konumu yeniden alır ve seçili kategorideki yerleri yükler. */
     fun refresh() {
@@ -113,7 +136,8 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
             launch { resolvePlaceName(location) }
             launch { _state.update { it.copy(weather = weatherRepository.current(location) ?: it.weather) } }
             loadNearest(location)
-            if (!_state.value.showDashboard) load(location, force = true)
+            if (_state.value.screen == Screen.MAP && _state.value.mapPlaces.isEmpty()) searchMap(location, MAP_RADIUS_M)
+            if (_state.value.screen == Screen.CATEGORY) load(location, force = true)
             else _state.update { it.copy(isLoading = false, userLocation = location) }
         }
     }
@@ -135,14 +159,71 @@ class PlaceViewModel(private val app: Application) : AndroidViewModel(app) {
     /** Ana ekrandan bir kategoriye geç. */
     fun openCategory(c: Category) {
         val same = c == _state.value.category && _state.value.places.isNotEmpty()
-        _state.update { it.copy(showDashboard = false) }
+        _state.update {
+            it.copy(
+                screen = Screen.CATEGORY,
+                returnTo = if (it.screen == Screen.CATEGORY) it.returnTo else it.screen,
+                showCategoryPicker = false,
+            )
+        }
         if (same) return
         _state.update { it.copy(category = c, places = emptyList(), features = emptySet(), query = "", error = null) }
         reloadWithCurrentLocation()
     }
 
     fun backToDashboard() {
-        _state.update { it.copy(showDashboard = true, detailId = null) }
+        _state.update { it.copy(screen = if (it.screen == Screen.CATEGORY) it.returnTo else Screen.HOME, detailId = null) }
+    }
+
+    fun showTab(s: Screen) {
+        _state.update { it.copy(screen = s, showCategoryPicker = false) }
+        if (s == Screen.MAP && _state.value.mapPlaces.isEmpty()) {
+            _state.value.userLocation?.let { searchMap(it, MAP_RADIUS_M) }
+        }
+    }
+
+    fun showCategoryPicker(show: Boolean) = _state.update { it.copy(showCategoryPicker = show) }
+
+    // ---------------- Harita ----------------
+
+    /** Haritayı açar; [c] verilirse o kategori seçilir (listedeki "Haritada gör" düğmesi). */
+    fun openMap(c: Category? = null) {
+        val changed = c != null && c.isSearchable && c != _state.value.mapCategory
+        if (changed) _state.update { it.copy(mapCategory = c!!, mapPlaces = emptyList(), mapSelectedId = null) }
+        _state.update { it.copy(screen = Screen.MAP, showCategoryPicker = false) }
+        if (changed || _state.value.mapPlaces.isEmpty()) {
+            val center = _state.value.mapCenter ?: _state.value.userLocation ?: return
+            searchMap(center, MAP_RADIUS_M)
+        }
+    }
+
+    fun setMapCategory(c: Category) {
+        if (c == _state.value.mapCategory && _state.value.mapPlaces.isNotEmpty()) return
+        _state.update { it.copy(mapCategory = c, mapPlaces = emptyList(), mapSelectedId = null) }
+        val center = _state.value.mapCenter ?: _state.value.userLocation ?: return
+        searchMap(center, MAP_RADIUS_M)
+    }
+
+    fun selectMapPlace(id: String?) = _state.update { it.copy(mapSelectedId = id) }
+
+    /** Verilen bölgede (harita merkezi + görünen alan yarıçapı) seçili kategoriyi arar. */
+    fun searchMap(center: LatLon, radiusMeters: Int) {
+        mapJob?.cancel()
+        val category = _state.value.mapCategory
+        mapJob = viewModelScope.launch {
+            _state.update { it.copy(mapLoading = true, mapError = false, mapCenter = center, mapSelectedId = null) }
+            val me = _state.value.userLocation ?: center
+            try {
+                val list = repository.fetchNearby(category, center, radiusMeters.coerceIn(500, 15_000)) { partial ->
+                    _state.update { it.copy(mapPlaces = partial.map { p -> p.withDistanceFrom(me) }) }
+                }
+                _state.update { it.copy(mapLoading = false, mapPlaces = list.map { p -> p.withDistanceFrom(me) }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.update { it.copy(mapLoading = false, mapError = true) }
+            }
+        }
     }
 
     fun setCategory(c: Category) {

@@ -33,6 +33,8 @@ import androidx.compose.material.icons.filled.LocationOff
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -66,6 +68,8 @@ class DashboardActions(
     val onOpenCategory: (Category) -> Unit,
     val onOpenPlace: (Place) -> Unit,
     val onDirections: (Place) -> Unit,
+    val onOpenMap: () -> Unit,
+    val onSearch: () -> Unit,
 )
 
 private val TR = Locale("tr", "TR")
@@ -80,20 +84,22 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
         modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Fixed(4),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp, end = 16.dp,
-                bottom = 24.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                bottom = 24.dp,
             ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item(span = { GridItemSpan(2) }) { DashboardHeader(state, actions.onRefresh) }
+            item(span = { GridItemSpan(maxLineSpan) }) { DashboardHeader(state, actions.onRefresh, actions.onSearch) }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "map-banner") { MapBanner(actions.onOpenMap) }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "nearest-title") { SectionTitle("En yakınındakiler") }
 
             val error = state.error
             if (error != null && state.nearest.isEmpty()) {
-                item(span = { GridItemSpan(2) }) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     when (error) {
                         LoadError.LOCATION_OFF -> StateMessage(
                             Icons.Filled.LocationOff, "Konum kapalı",
@@ -114,7 +120,7 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                 }
             }
             if (state.nearestError && state.nearest.values.all { it == null } && error == null) {
-                item(span = { GridItemSpan(2) }) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
                     StateMessage(
                         Icons.Filled.CloudOff, "Yakındaki yerler yüklenemedi",
                         "Harita sunucusu şu an yoğun. Biraz sonra tekrar dene ya da bir kategoriye dokun.",
@@ -123,7 +129,7 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                 }
             }
 
-            items(Category.searchable, key = { it.name }) { c ->
+            items(Category.featuredList, key = { it.name }, span = { GridItemSpan(2) }) { c ->
                 NearestTile(
                     category = c,
                     place = state.nearest[c],
@@ -134,10 +140,12 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
                     onDirections = actions.onDirections,
                 )
             }
-            item(span = { GridItemSpan(2) }, key = "favorites") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "favorites") {
                 FavoritesTile(state.favorites.size) { actions.onOpenCategory(Category.FAVORITES) }
             }
-            item(span = { GridItemSpan(2) }, key = "credit") {
+            item(span = { GridItemSpan(maxLineSpan) }, key = "all-title") { SectionTitle("Tüm kategoriler") }
+            categoryGroups("", actions.onOpenCategory)
+            item(span = { GridItemSpan(maxLineSpan) }, key = "credit") {
                 Text(
                     "Veri: © OpenStreetMap katkıcıları · Hava: Open-Meteo",
                     style = MaterialTheme.typography.labelSmall,
@@ -150,7 +158,7 @@ fun DashboardScreen(state: UiState, actions: DashboardActions) {
 }
 
 @Composable
-private fun DashboardHeader(state: UiState, onRefresh: () -> Unit) {
+private fun DashboardHeader(state: UiState, onRefresh: () -> Unit, onSearch: () -> Unit) {
     val white = Color.White
     Box(
         Modifier
@@ -195,6 +203,24 @@ private fun DashboardHeader(state: UiState, onRefresh: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 color = white,
             )
+            Spacer(Modifier.height(14.dp))
+            Surface(
+                onClick = onSearch,
+                modifier = Modifier.padding(end = 12.dp).fillMaxWidth().height(52.dp),
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = 2.dp,
+            ) {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Filled.Search, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Kırtasiye, fırın, otopark ara…",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             state.weather?.let { w ->
                 Spacer(Modifier.height(12.dp))
                 Surface(color = white.copy(alpha = 0.16f), contentColor = white, shape = RoundedCornerShape(16.dp)) {
@@ -338,5 +364,46 @@ private fun FavoritesTile(count: Int, onClick: () -> Unit) {
             )
         }
         Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
+    )
+}
+
+/** "Haritada keşfet" kartı: Harita sekmesine geçer. */
+@Composable
+private fun MapBanner(onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(Brush.linearGradient(listOf(scheme.primaryContainer, scheme.tertiaryContainer)))
+            .clickable(onClick = onClick)
+            .padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(scheme.primary),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Filled.Map, null, tint = scheme.onPrimary) }
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text("Haritada keşfet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = scheme.onPrimaryContainer)
+            Text(
+                "Çevrendeki yerleri haritada gör, kategoriye göre filtrele",
+                style = MaterialTheme.typography.bodySmall,
+                color = scheme.onPrimaryContainer.copy(alpha = 0.8f),
+            )
+        }
+        Icon(Icons.AutoMirrored.Filled.ArrowForward, null, tint = scheme.onPrimaryContainer)
     }
 }

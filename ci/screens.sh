@@ -21,9 +21,25 @@ start
 sleep 8; adb emu geo fix 27.8826 39.6484
 sleep 35
 shot 1-ana-ekran
-adb shell input swipe 540 1800 540 900 400
+adb shell input swipe 540 1800 540 600 400
 sleep 3
 shot 2-ana-ekran-alt
+adb shell input swipe 540 1800 540 400 400
+sleep 3
+shot 2b-tum-kategoriler
+
+start --es map RESTAURANT
+sleep 45
+shot 8-harita-restoran
+adb shell input tap 540 1350
+sleep 3
+shot 8b-harita-dokunma
+start --es map STATIONERY
+sleep 45
+shot 9-harita-kirtasiye
+start --es category BAKERY
+sleep 40
+shot 10-firin
 
 start --es category CAFE
 sleep 40
